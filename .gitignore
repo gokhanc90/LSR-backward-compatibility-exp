@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# created or downloaded by the scripts (see README.md)
+data/
+results/
+paper/
+models/
+tira_cache/
+.venv-st/
