@@ -1,8 +1,8 @@
 # Upgrading learned sparse retrievers during re-encoding
 
 This repository holds the code of the paper *Upgrading Learned Sparse Retrievers During Re-Encoding: Calibrating the
-Mixed Index and Switching the Query Encoder Last*. From the public data, it reproduces Tables 2 to 6, Figures 2 to 6
-and most numbers of the text (Table 1 is the notation, Figure 1 a drawing).
+Mixed Index and Switching the Query Encoder Late*. From the public data, it reproduces Tables 2 to 6, the data of
+Figures 2 to 6 and most numbers of the text (Table 1 is the notation, Figure 1 a drawing).
 
 Some checks that only the text reports are not included: ZR; percentile rank, SAFE, sum normalization, TMC, QQ-oo and
 the two other orders on the development data; the line fitted without the old copy of C; the 5% sample and other values
@@ -22,10 +22,11 @@ print them.
 | Sections 3.1, 4, 5.1 to 5.3, 5.5 and 6, Figures 3 to 5, Tables 2 to 4: the hot refresh | `code/hot_refresh.py dev`, `lsrb`, `heldout`, `topic`, `longest`, `pooled`, `fresh` | `results/<setting>/` |
 | Sections 4, 5.4 and 6, Table 5: the Wikipedia collections | `code/hot_refresh.py wiki` | `results/wiki/` |
 | Section 5.4, Figure 6, Table 6: the streaming protocol | `code/stream.py <old> <new>` | `results/stream/` |
-| Tables 2 to 6, Figures 2 to 6 and most numbers of the text | `code/paper.py` | `paper/` |
+| Tables 2 to 6, the data of Figures 2 to 6 and most numbers of the text | `code/paper.py` | `paper/` |
 
-`paper.py` writes `paper/macros.tex` (one `\newcommand` per number, with the manuscript's names; a few are checks that
-the paper does not report), `paper/tab_*.tex` and `paper/fig_*.tex` (pgfplots).
+`paper.py` writes `paper/table2.csv` to `table6.csv`, `paper/figure2.csv` to `figure6.csv` (the plotted values) and
+`paper/text.csv` (the numbers of the text, one row each with its section, a description and, where the text gives one,
+the 95% interval).
 
 ## Files
 
@@ -41,7 +42,7 @@ the paper does not report), `paper/tab_*.tex` and `paper/fig_*.tex` (pgfplots).
 - `stream.py`: the streaming protocol of Qiao et al. with exact retrieval.
 - `compat_map.py`: the compatibility map of the 11 lsr-benchmark models; the check against Qiao et al.'s Table 1.
 - `stats.py`: the collection-stratified paired bootstrap, Holm's correction, the random-effects interval, URisk and TRisk.
-- `paper.py`: the numbers, tables and figures of the paper.
+- `paper.py`: the tables, the data of the figures and the numbers of the text.
 - `qiao_stream_values.json`: Qiao et al.'s published values of their streaming protocol (Success@5), against which our
   reproduction of the protocol is checked.
 
@@ -175,4 +176,5 @@ starting from the study's stored encodings:
 - TMC and the two other orders were added later. After that, the settings `heldout`, `topic` and `longest` were run in
   full and gave the study's per-query values for every system (43 million comparisons, no difference above 1e-9).
 - `paper.py`, run on these results and on the study's per-query results of the other settings, gave its numbers, tables
-  and figures as they are in the manuscript.
+  and figures as they are in the manuscript. It was shortened afterwards; the short version gives the same values as the
+  long one on the same input.
