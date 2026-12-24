@@ -5,7 +5,7 @@
 Writes results/<setting>/<draw>/<collection>/<old>__<new>.npz with, per query:
   ndcg|<system>, r100|<system>              nDCG@10 and R@100; merged systems as <system>:<f>, static ones (draw0 only) without a stage
   top10R|<system>:<f>                       the share of the top 10 that comes from R
-  pred:<f>, ratio                           the share predicted from C alone (Section 3.2) and the tail ratio of QQ-n's line on C
+  pred:<f>, ratio                           the share predicted from C alone (Section 5.1) and the tail ratio of QQ-n's line on C
   base, lost|<system>:0.10 (draw0)          relevant documents in OMV's top 10, and how many of them the system no longer ranks in its top 10
   cost|..., pool|..., index:<f>, old_copy   postings and storage (held-out setting, draw0)
 """
@@ -31,13 +31,16 @@ LINES = {  # system -> (score of R, score of O, line fitted on C)
 STANDARD = {"RRF-n": "RRF", "MM-n": "MM", "Z-n": "Z"}  # O ranked under the new query
 LITERATURE = {"SAFE-n": ("SAFE", "cv"), "SUM-n": ("SUM", "cv"), "SSL-n": ("SSL", "cv"), "SSL-f": ("SSL", "fused"),
               "HIS-n": ("HIS", "cv"), "HIS-f": ("HIS", "fused")}
+TMC = {"TMC-n": "cv", "TMC-f": "fused"}  # score of O; mapped by merging.Tmc
 
 
 def run(setting, draw, Qn, Qo, Dn, Do, d_ids, q_ids, qrels, exclude_self):
     """-> {key: per-query array} for one collection, upgrade and draw"""
     _, _, stages, systems = C.SETTINGS[setting]
     N, n_q = Do.shape[0], len(q_ids)
-    sample, sets = M.refresh_sets(N, C.DRAWS[draw], stages)
+    sample, sets = M.order_sets(Do, setting, C.DRAWS[draw], stages) if setting in ("topic", "longest") else M.refresh_sets(N, C.DRAWS[draw], stages)
+    tmc = {(s, f): M.Tmc(f) for s in TMC if s in systems for f in stages}
+    arrival = np.random.default_rng(C.ARRIVAL_SEED).permutation(n_q)  # the queries are processed in this order; only TMC depends on it
     static = STATIC if draw == "draw0" else {}
     lines = {s: LINES[s] for s in systems if s in LINES}
     standard = {s: STANDARD[s] for s in systems if s in STANDARD}
@@ -45,7 +48,7 @@ def run(setting, draw, Qn, Qo, Dn, Do, d_ids, q_ids, qrels, exclude_self):
     literature = {s: LITERATURE[s] for s in LITERATURE if s in systems or s in {base for _, base, _, _ in stale}}
     Q = {"n": Qn, "o": Qo, "f": (0.5 * (Qo + Qn)).tocsr()}
     DT = {"n": Dn.T.tocsr(), "o": Do.T.tocsr()}
-    need = set(static.values()) | {"new", "cv"} | {v[0] for v in lines.values()} | {v[1] for v in lines.values()} | {v[1] for v in literature.values()}
+    need = set(static.values()) | {"new", "cv"} | {v[0] for v in lines.values()} | {v[1] for v in lines.values()} | {v[1] for v in literature.values()} | {TMC[s] for s, _ in tmc}
     pos = {d: i for i, d in enumerate(d_ids)} if exclude_self else {}
     ev = M.Evaluator(qrels)
     rel = {}
@@ -96,7 +99,7 @@ def run(setting, draw, Qn, Qo, Dn, Do, d_ids, q_ids, qrels, exclude_self):
 
     batch = int(max(1, min(128, 1e8 // max(N, 1))))
     for b0 in range(0, n_q, batch):
-        rows = np.arange(b0, min(b0 + batch, n_q))
+        rows = arrival[b0:b0 + batch]
         qb = list(q_ids[rows])
         S = score(rows, need)
         for name, src in static.items():
@@ -137,6 +140,11 @@ def run(setting, draw, Qn, Qo, Dn, Do, d_ids, q_ids, qrels, exclude_self):
                 continue
             lists_r = [M.ranked(S["new"][i], R, d_ids) for i in range(len(qb))]
             lists_o = {src: [M.ranked(S[src][i], ~R, d_ids) for i in range(len(qb))] for src in {v[1] for v in literature.values()} | {"cv"}}
+            for name in (s for s, g in tmc if g == f):
+                al, be = zip(*(tmc[name, f].line(S["new"][i][lists_r[i]].astype(np.float64), S[TMC[name]][i][lists_o[TMC[name]][i]].astype(np.float64))
+                               for i in range(len(qb))))
+                run_, tops = M.topk(np.where(R[None, :], S["new"], M.apply_line(S[TMC[name]], np.array(al), np.array(be))), d_ids)
+                sink(f"{name}:{f:.2f}", qb, {qb[i]: v for i, v in run_.items()}, tops, R)
             for name, method in standard.items():
                 run_, tops = {}, []
                 for i, q in enumerate(qb):

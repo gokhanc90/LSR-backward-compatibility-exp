@@ -1,5 +1,5 @@
-# Second Python 3.11 environment, used only for Phase 3g (code/stream_data.py, code/encode_streams.py): sentence-transformers.
-# Install: python3.11 -m venv .venv-st && .venv-st/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu124 -r env/requirements-st.txt
+# Second Python 3.11 environment, used only for the stream-st encodings of code/encode.py (Qiao et al.'s upgrade): sentence-transformers.
+# Install: python3.11 -m venv .venv-st && .venv-st/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu124 -r requirements-st.txt
 certifi==2026.10.23
 charset-normalizer==3.5.2
 cloudpickle==3.1.2

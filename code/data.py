@@ -152,7 +152,7 @@ def lsrb_dir(short, model):
 
 def lsrb_queries(short):
     """-> (query ids with a relevant document, in the order of v3's query file; qrels). The Web, Misinfo and Robust04 subsamples are private on
-    TIRA, so their topics and qrels come from ir_datasets' original collections."""
+    TIRA, so their qrels come from ir_datasets' original collections."""
     import ir_datasets
     import lsr_benchmark
     from lsr_benchmark.datasets import TIRA_DATASET_ID_TO_IR_DATASET_ID as IRDS

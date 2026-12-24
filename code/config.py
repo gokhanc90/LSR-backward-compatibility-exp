@@ -83,17 +83,22 @@ STAGES_FIVE = (0.10, 0.25, 0.50, 0.75, 0.90)      # the stages of the query-last
 SWITCH = 0.50                                     # the stage f_s at which the path switches from QQ-oo to QQ-n
 K_TAIL, MIN_POS = 50, 10                          # the Q-Q line: the K largest scores of each side, at least MIN_POS of them
 HISTORY, FOLD_SEED = 50, 20261105                 # HIS: past queries per fold
+TMC_K, TMC_K2, TMC_BETA = 20, 50, 0.75            # TMC: the constants of PoTAS (Byun et al., 2026, Section 6.1)
+ARRIVAL_SEED = 20261223                           # TMC: the random order in which the queries arrive
 STALE = ((0.10, 0.25), (0.10, 0.50), (0.25, 0.50))  # HIS with the pool of an earlier stage: (built at, used at)
 
 # The systems of each setting (names as in the manuscript). Static systems are run with draw0 only.
 STATIC = ("OMV", "NMV", "CV", "fusion", "REV")
 DEV_SYSTEMS = ("naive", "QQ-n", "QQ-o", "QQ-f", "QQ-n-paired", "QQ-n@global", "QQ-f@full", "RRF-n", "MM-n", "Z-n",
                "SSL-n", "SSL-f", "HIS-n", "HIS-f")
+ORDERED = ("QQ-n", "QQ-f", "SSL-n", "SSL-f", "HIS-n", "HIS-f", "TMC-n", "TMC-f")  # the two non-random orders of Table 3
 SETTINGS = {  # name -> (collections, draws, stages, merged systems)
     "dev": (tuple(DEV), ("draw0",), STAGES, DEV_SYSTEMS),
     "lsrb": (tuple(LSRB.values()), ("draw0",), STAGES, DEV_SYSTEMS),
     "heldout": (tuple(HELDOUT), tuple(DRAWS), STAGES,
-                ("naive", "QQ-n", "QQ-o", "QQ-f", "raw-o", "SAFE-n", "SUM-n", "SSL-n", "SSL-f", "HIS-n", "HIS-f", "HIS-n@stale", "HIS-f@stale")),
+                ("naive", "QQ-n", "QQ-o", "QQ-f", "raw-o", "SAFE-n", "SUM-n", "SSL-n", "SSL-f", "HIS-n", "HIS-f", "HIS-n@stale", "HIS-f@stale", "TMC-n", "TMC-f")),
+    "topic": (tuple(HELDOUT), ("draw0",), STAGES[1:], ORDERED),
+    "longest": (tuple(HELDOUT), ("draw0",), STAGES[1:], ORDERED),
     "pooled": (tuple(POOLED), ("draw0",), STAGES, ("naive", "QQ-n", "HIS-n")),
     "fresh": (tuple(FRESH), tuple(DRAWS), STAGES_FIVE, ("naive", "QQ-n", "QQ-o", "QQ-f", "QQ-oo", "naive-oo")),
     "wiki": (tuple(WIKI), ("draw0",), STAGES, ("naive", "QQ-n", "QQ-f", "QQ-oo", "naive-oo", "SSL-n", "SSL-f", "HIS-n", "HIS-f")),

@@ -1,9 +1,11 @@
-"""Every number, table and figure of the manuscript, from the per-query results in results/.
+"""Tables 2 to 6, Figures 2 to 6 and most numbers of the manuscript, from the per-query results in results/.
 
-    python paper.py     -> paper/macros.tex (\\newcommand for each number of the text), paper/tab_*.tex, paper/fig_*.tex, paper/colors.tex
+    python paper.py     -> paper/macros.tex (one \\newcommand per number, with the manuscript's names), paper/tab_*.tex, paper/fig_*.tex, paper/colors.tex
 
 The blocks follow the manuscript. Statistics: the mean over the six upgrades of the macro average over collections; for the held-out and
-fresh collections the merges are averaged over the five draws first. Intervals: the collection-stratified paired bootstrap (stats.Frame).
+fresh collections the merges are averaged over the five draws first (draw0 alone for the two other orders, for the lost documents and, on
+the held-out collections, for the top-10 shares, the postings and the queries that get worse). Intervals: the collection-stratified paired
+bootstrap (stats.Frame).
 """
 import json
 import re
@@ -22,7 +24,6 @@ F, F5 = ("0.10", "0.25", "0.50"), ("0.10", "0.25", "0.50", "0.75", "0.90")
 UP, NO_UNI = list(C.UPGRADES), list(C.NO_UNICOIL)
 PK = [f"{o}__{n}" for o, n in UP]
 LAB = {p: p.replace("__", " $\\to$ ") for p in PK}
-FPC = ("10\\%", "25\\%", "50\\%")
 MAC = {}
 
 
@@ -224,22 +225,18 @@ gap = [pp[p]["QQ-n:0.10"] - pp[p]["OMV"] for p in PK]
 mac("PairVoneGapMin", n(-max(gap), 1))
 mac("PairVoneGapMax", n(-min(gap), 1))
 
-# QQ-n and QQ-f against HIS and SSL, with the development estimates beside them (Table 3)
-rows = []
-fam ={q: {b: {f: fh.stat(f"{q}:{f}", f"{b}:{f}") for f in F} for b in bs} for q, bs in (("QQ-n", ("HIS-n", "SSL-n")), ("QQ-f", ("HIS-f", "SSL-f")))}
-for q in fam:
-    holm([fam[q][b][f] for b in fam[q] for f in F])
-for q, b in (("QQ-n", "HIS-n"), ("QQ-n", "SSL-n"), ("QQ-f", "HIS-f"), ("QQ-f", "SSL-f")):
-    for i, f in enumerate(F):
-        t = fam[q][b][f]
-        star = "$^{*}$" if t["delta"] > 0 and t["p_holm"] < 0.05 else ""
-        lead = f"\\multirow{{3}}{{*}}{{{q} $-$ {b}}}" if i == 0 else ""
-        rows.append(f"{lead} & {FPC[i]} & {n(fd.diff(f'{q}:{f}', f'{b}:{f}')[0], 2, True)} & {n(fl.diff(f'{q}:{f}', f'{b}:{f}')[0], 2, True)} & "
-                    f"{ci(t)}{star} & {n(fh.diff(f'{q}:{f}', f'{b}:{f}', pairs=NO_UNI)[0], 2, True)} \\\\")
-    rows.append("\\addlinespace")
-write("tab_rivals.tex", "\\begin{tabular}{llrrlr}\n\\toprule\n& & \\multicolumn{2}{c}{Development} & \\multicolumn{2}{c}{Held-out (9 collections)} \\\\\n"
-      "\\cmidrule(lr){3-4}\\cmidrule(lr){5-6}\nContrast & $f$ & BEIR & lsr-b. & 6 pairs, 95\\% interval & 5 pairs \\\\\n\\midrule\n"
-      + "\n".join(rows[:-1]) + "\n\\bottomrule\n\\end{tabular}\n")
+# QQ-n and QQ-f against HIS, SSL and TMC in the random and the two other orders (Table 3); Holm over a row's three
+# cells of the random order and over its four other cells
+fo = {k: frame(k, ["draw0"], HELD) for k in ("topic", "longest")}
+rows, widest = [], 0.0
+for q, b in (("QQ-n", "HIS-n"), ("QQ-n", "SSL-n"), ("QQ-n", "TMC-n"), ("QQ-f", "HIS-f"), ("QQ-f", "SSL-f"), ("QQ-f", "TMC-f")):
+    ts = [holm([fh.stat(f"{q}:{f}", f"{b}:{f}") for f in F]), holm([fo[k].stat(f"{q}:{f}", f"{b}:{f}") for k in fo for f in F[1:]])]
+    widest = max([widest] + [abs(e - t["delta"]) for t in ts[0] + ts[1] for e in t["ci95"]])
+    rows.append(f"{q} $-$ {b} & " + " & ".join(n(t["delta"], 2, True)[:-1] + ("^{*}$" if t["p_holm"] < 0.05 else "\\phantom{^{*}}$") for t in ts[0] + ts[1]) + " \\\\")
+write("tab_rivals.tex", "\\begin{tabular}{@{}lccccccc@{}}\n\\toprule\n& \\multicolumn{3}{c}{Random order} & \\multicolumn{2}{c}{By topic} & \\multicolumn{2}{c}{Longest first} \\\\\n"
+      "\\cmidrule(lr){2-4}\\cmidrule(lr){5-6}\\cmidrule(lr){7-8}\nContrast & 0.10 & 0.25 & 0.50 & 0.25 & 0.50 & 0.25 & 0.50 \\\\\n\\midrule\n"
+      + "\n".join(rows) + "\n\\bottomrule\n\\end{tabular}\n")
+mac("RivalsHalf", n(widest, 2))
 
 # with collections and upgrades as the unit: the two-way random-effects interval
 X = [[float(np.mean(reader("heldout", DRAWS)(x, o, w)["QQ-n:0.10"] - reader("heldout", DRAWS)(x, o, w)["HIS-n:0.10"])) for o, w in UP] for x in HELD]
@@ -263,14 +260,15 @@ for s, name in (("naive", "Naive"), ("HIS-n", "His"), ("QQ-n", "Vone"), ("QQ-f",
 mac("TriskFiveHoVtwof", pct(risks("heldout", HELD, DRAWS, "QQ-f", 5)[1]))
 
 
-# relevant documents of OMV's top 10 that a migration pushes out of the top 10 (draw0, f = 0.10)
+# relevant documents of OMV's top 10 that a migration pushes out of the top 10 (draw0, f = 0.10); on the held-out collections without ANTIQUE,
+# whose two lower grades mark answers that are not relevant
 def lost(setting, names, s):
     x = np.mean([np.mean([npz(setting, "draw0", c, pk)[f"lost|{s}:0.10"].sum() / npz(setting, "draw0", c, pk)["base"].sum() for c in names]) for pk in PK])
     return f"{100 * x:.0f}\\%" if x >= 0.095 else f"{100 * x:.1f}\\%"
 
 
 for s, name in (("naive", "Naive"), ("HIS-n", "His"), ("QQ-n", "Vone"), ("QQ-f", "Vtwof")):
-    mac(f"RefHo{name}", lost("heldout", HELD, s))
+    mac(f"Lost{name}", lost("heldout", [x for x in HELD if x != "antique"], s))
 
 # ---------------------------------------------------------------- the query side: the fresh collections (8, five draws, five stages)
 
@@ -501,11 +499,12 @@ def hline(y, color, name):
 
 # Figure 2: CV - OMV over all directed pairs of the 11 models; bold: a genuine upgrade
 cells_ = [f"{j} {i} {'nan' if i == j else f'{cv_omv[i][j]:.2f}'}" for i in range(len(MODELS)) for j in range(len(MODELS))]
-nodes = "\n".join(f"\\node[font=\\tiny] at (axis cs:{j},{i}) {{{'{' + chr(92) + 'boldmath' + n(cv_omv[i][j], 1) + '}' if ND[j][j] > ND[i][i] else n(cv_omv[i][j], 1)}}};"
+cell_lab = lambda v: n(v, 2 if 0.005 <= abs(v) < 0.05 else 1)  # a loss of 0.03 must not print as 0.0
+nodes = "\n".join(f"\\node[font=\\tiny] at (axis cs:{j},{i}) {{{'{' + chr(92) + 'boldmath' + cell_lab(cv_omv[i][j]) + '}' if (i, j) in UPS else cell_lab(cv_omv[i][j])}}};"
                   for i in range(len(MODELS)) for j in range(len(MODELS)) if i != j)
 labels = ",".join(m.replace("_", "\\_") for m in MODELS)
 (OUT / "fig_heatmap.tex").write_text(f"""\\begin{{tikzpicture}}
-\\begin{{axis}}[width=0.64\\linewidth, height=0.64\\linewidth, enlargelimits=false, axis on top,
+\\begin{{axis}}[width=0.64\\linewidth, height=0.64\\linewidth, enlargelimits=false, axis on top, major tick length=0pt,
   colormap={{div}}{{rgb255=(227,73,72) rgb255=(240,239,236) rgb255=(42,120,214)}}, point meta min=-8, point meta max=8,
   colorbar, colorbar style={{ylabel={{CV $-$ OMV (nDCG@10)}}, ytick={{-8,-4,0,4,8}}}},
   xtick={{0,...,{len(MODELS) - 1}}}, ytick={{0,...,{len(MODELS) - 1}}}, xticklabels={{{labels}}}, yticklabels={{{labels}}},
@@ -530,7 +529,7 @@ pB = (curve(ends(mh, "CV", "naive"), "Blue", "*", "naive") + curve(ends(mh, "CV"
 (OUT / "fig_valley.tex").write_text(f"""\\begin{{tikzpicture}}
 \\begin{{groupplot}}[group style={{group size=2 by 1, horizontal sep=1.6cm}}, width=0.5\\linewidth, height=0.42\\linewidth,
   xlabel={{share of re-encoded documents $f$}}, xtick={{0,0.1,0.25,0.5,1}}, xticklabels={{0,.10,.25,.50,1}}, grid=major, grid style={{gray!20}},
-  legend style={{font=\\scriptsize, at={{(0.98,0.02)}}, anchor=south east, fill=white, fill opacity=0.9, text opacity=1}}, tick label style={{font=\\scriptsize}}, label style={{font=\\small}}]
+  legend style={{font=\\scriptsize, at={{(0.98,0.02)}}, anchor=south east, fill=white}}, tick label style={{font=\\scriptsize}}, label style={{font=\\small}}]
 \\nextgroupplot[title={{(a) BEIR, development}}, ylabel={{nDCG@10}}, ymin=32, ymax=52]
 {pA}
 \\nextgroupplot[title={{(b) Held-out, 9 collections}}, ymin=32, ymax=50]

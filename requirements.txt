@@ -1,5 +1,6 @@
-# Package versions of the Python 3.11 environment that ran every encoding, retrieval and analysis of the study (pip freeze).
-# Install: python3.11 -m venv .venv && .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu124 -r env/requirements-main.txt
+# Package versions of the Python 3.11 environment that ran every retrieval and analysis of the study and every encoding
+# except stream-st (requirements-st.txt); pip freeze.
+# Install: python3.11 -m venv .venv && .venv/bin/pip install --extra-index-url https://download.pytorch.org/whl/cu124 -r requirements.txt
 # lightning-ir is pinned to the commit the lsr-benchmark embeddings were made with; lsr-benchmark to the commit used.
 accelerate==1.15.0
 aiohappyeyeballs==2.7.1

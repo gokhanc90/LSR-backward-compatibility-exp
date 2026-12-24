@@ -1,8 +1,9 @@
-"""The method and its rivals, as pure functions: the refresh state, ranking, the Q-Q tail line and the other lines, the standard and
-literature merges, and the share model of Section 3.2.
+"""The method and its rivals: the refresh state, ranking, the Q-Q tail line and the other lines, the standard and literature merges, and the
+share model of Section 3.2. Everything is a pure function except Tmc, which keeps running statistics over the queries.
 
 A mixed index holds R (re-encoded documents, new vectors) and O (the rest, old vectors). Each part is scored with its own query; the old-side
-scores of O can be mapped onto the new scale by a per-query line fitted on the calibration sample C, whose documents have both encodings.
+scores of O can be mapped onto the new scale by a per-query line fitted on the calibration sample C, whose documents have both encodings, or,
+for TMC, by a line from the top scores of R and O.
 """
 import numpy as np
 
@@ -16,6 +17,30 @@ def refresh_sets(N, seed, stages):
     rng = np.random.default_rng(seed)
     sample = np.sort(rng.choice(N, int(round(C.C_SHARE * N)), replace=False))
     order = rng.permutation(np.setdiff1d(np.arange(N), sample))
+    sets = {}
+    for f in stages:
+        R = np.zeros(N, bool)
+        R[sample] = True
+        R[order[:max(int(round(f * N)) - len(sample), 0)]] = True
+        sets[f] = R
+    return sample, sets
+
+
+def order_sets(Do, kind, seed, stages):
+    """the same C, but the rest is re-encoded topic by topic (topic = the heaviest term of the old vector, the topics in random order) or with
+    the longest documents (the most terms in the old vector) first; ties in random order"""
+    N = Do.shape[0]
+    sample, _ = refresh_sets(N, seed, stages)
+    rest, rng = np.setdiff1d(np.arange(N), sample), np.random.default_rng(seed + 1)
+    tie = rng.random(len(rest))
+    if kind == "topic":
+        term = np.asarray(Do.argmax(axis=1)).ravel()
+        groups = np.unique(term[rest])
+        rank = np.zeros(int(term.max()) + 1, np.int64)
+        rank[groups] = rng.permutation(len(groups))
+        order = rest[np.lexsort((tie, rank[term[rest]]))]
+    else:
+        order = rest[np.lexsort((tie, -np.asarray((Do > 0).sum(1)).ravel()[rest]))]
     sets = {}
     for f in stages:
         R = np.zeros(N, bool)
@@ -229,6 +254,35 @@ def folds(n_q):
     return fold, [parts[1][:C.HISTORY], parts[0][:C.HISTORY]]
 
 
+class Tmc:
+    """tail-matched calibration, the training-free step of PoTAS (Byun et al., 2026, Eqs. 4 to 7) without its adapter: the means and standard
+    deviations of the top scores of R and O, at depths proportional to f and 1 - f and pooled over the earlier queries, give the slope; the
+    current query adjusts the intercept. One object per stage and query side; line() is called once per query, in arrival order."""
+
+    def __init__(self, f):
+        depth = lambda k, share: max(2, int(round(k * share)))
+        self.r, self.o = depth(C.TMC_K, f), depth(C.TMC_K, 1 - f)
+        self.r2, self.o2 = depth(C.TMC_K2, f), depth(C.TMC_K2, 1 - f)
+        self.new, self.old = np.zeros(3), np.zeros(3)  # count, sum, sum of squares of the earlier queries' top scores
+
+    def line(self, a, b):
+        """a, b = the largest scores of R and of O (descending) -> (alpha, beta) for the scores of O; the first query uses its own tails"""
+        mine = [np.array([len(u), u.sum(), (u ** 2).sum()], np.float64) for u in (a[:self.r], b[:self.o])]
+        zn, zo = (self.new, self.old) if min(self.new[0], self.old[0]) >= 2 else mine
+        alpha, beta = 0.0, 1.0
+        if min(zn[0], zo[0]) >= 2:
+            (mn, sn), (mo, so) = ((z[1] / z[0], float(np.sqrt(max(z[2] / z[0] - (z[1] / z[0]) ** 2, 0.0)))) for z in (zn, zo))
+            if sn > 0 and so > 0:
+                slope = so / sn
+                pooled = mo - slope * mn
+                a2, b2 = a[:self.r2], b[:self.o2]
+                shift = C.TMC_BETA * (b2.mean() - slope * a2.mean()) + (1 - C.TMC_BETA) * pooled if len(a2) and len(b2) else pooled
+                alpha, beta = -shift / slope, 1.0 / slope
+        self.new += mine[0]
+        self.old += mine[1]
+        return alpha, beta
+
+
 def literature_merge(idx_r, val_r, idx_o, val_o, d_ids, k=1000):
     """-> document indices: value desc, then rank in the own list, then doc id. The evaluator gets the positions."""
     idx = np.concatenate([idx_r, idx_o])
@@ -237,7 +291,7 @@ def literature_merge(idx_r, val_r, idx_o, val_o, d_ids, k=1000):
     return idx[np.lexsort((d_ids[idx], own, -val))[:k]]
 
 
-# ---------------------------------------------------------------- the share of the top 10 from R (Section 3.2)
+# ---------------------------------------------------------------- the share of the top 10 from R (Sections 3.2 and 5.1)
 
 def law(f, kappa):
     return f / (f + (1.0 - f) * kappa)
