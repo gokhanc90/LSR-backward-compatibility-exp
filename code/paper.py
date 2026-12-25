@@ -3,9 +3,9 @@
     python paper.py     -> paper/table2.csv ... table6.csv, figure2.csv ... figure6.csv, text.csv
 
 Values are points of nDCG@10 (x100), in the stream of Success@5. A statistic is the mean over the six upgrades of the macro average over
-collections. On the held-out and fresh collections the merges are averaged over the five draws first (draw0 alone for the two other orders, for
-the lost documents and, on the held-out collections, for the top-10 shares, the postings and the queries that get worse). Intervals: the
-collection-stratified paired bootstrap (stats.Frame).
+collections. On the held-out and fresh collections the merges are averaged over the five draws first (draw0 alone for the lost documents and,
+on the held-out collections, for the top-10 shares, the postings and the queries that get worse). Intervals: the collection-stratified paired
+bootstrap (stats.Frame).
 """
 import csv
 import json
@@ -84,7 +84,7 @@ say("5.1", "largest difference from Qiao et al.'s Table 1", max(abs(r["ours"] - 
 # ---------------------------------------------------------------- the groups of collections: Figures 3 and 4, Tables 2 and 3
 
 fd, fl = frame("dev", ["draw0"], DEV, seed=C.SEED_DEV), frame("lsrb", ["draw0"], LSRB, seed=C.SEED_LSRB, n_boot=1)
-fh, fo = frame("heldout", DRAWS, HELD), {k: frame(k, ["draw0"], HELD) for k in ("topic", "longest")}
+fh, fo = frame("heldout", DRAWS, HELD), {k: frame(k, DRAWS, HELD) for k in ("topic", "longest")}
 ff, fw = frame("fresh", DRAWS, FRESH, seed=C.SEED_FRESH), frame("wiki", ["draw0"], WIKI, seed=C.SEED_WIKI)
 md, mh, mf, mw = fd.mean(), fh.mean(), ff.mean(), fw.mean()
 for group, setting, names in (("held-out", "heldout", HELD), ("fresh", "fresh", FRESH), ("Wikipedia", "wiki", WIKI)):
@@ -192,15 +192,21 @@ def predictor(section, group, sh):
     say(section, f"{group}: share predicted from C, rank correlation, mean over the stages", np.mean([spearmanr(p[:, k], m[:, k]).correlation for k in range(len(F))]))
 
 
-law = []
-for x in LSRB:
-    for o, w in UP:
-        z = npz("lsrb", "draw0", x, o, w)
+def law_error(setting, names, draws):
+    """Eq. (1) with kappa from each query's own share at 0.10, for the shares at 0.25 and 0.50: the mean absolute error of the mean share of a
+    collection and upgrade, and of the share of a single query"""
+    e = []
+    for z in (npz(setting, d, x, o, w) for x in names for o, w in UP for d in draws):
         for f in F[1:]:
             a, b = z["top10R|naive:0.10"], z[f"top10R|naive:{f}"]
             ok = np.isfinite(a) & np.isfinite(b)
-            law.append(abs(float(M.law_from_share(a[ok], float(f)).mean()) - float(b[ok].mean())))
-say("5.1", "lsr-benchmark: shares at 0.25 and 0.50 from Eq. (1) and the share at 0.10, mean absolute error", np.mean(law))
+            p = M.law_from_share(a[ok], float(f))
+            e.append((abs(p.mean() - b[ok].mean()), np.abs(p - b[ok]).mean()))
+    return np.mean(e, 0)
+
+
+say("5.1", "lsr-benchmark: shares at 0.25 and 0.50 from Eq. (1), mean absolute error per collection and upgrade", law_error("lsrb", LSRB, ["draw0"])[0])
+say("5.1", "held-out: the same, mean absolute error per query", law_error("heldout", HELD, DRAWS)[1])
 sf, sd = shares("fresh", FRESH, DRAWS), np.concatenate([shares(s, x, ["draw0"]) for s, x in (("dev", DEV), ("lsrb", LSRB))])
 predictor("5.1", "fresh", sf)
 say("5.1", "fresh: error of assuming no bias", np.abs(sf[..., 2] - STAGE).mean())

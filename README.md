@@ -174,7 +174,6 @@ starting from the study's stored encodings:
   v3) and of the stream (v2-distil) were the same as the study's, and so were two of the stream's candidate lists for the
   first 35 queries.
 - TMC and the two other orders were added later. After that, the settings `heldout`, `topic` and `longest` were run in
-  full and gave the study's per-query values for every system (43 million comparisons, no difference above 1e-9).
+  full and gave the study's per-query values for every system (60 million comparisons, no difference above 1e-9).
 - `paper.py`, run on these results and on the study's per-query results of the other settings, gave its numbers, tables
-  and figures as they are in the manuscript. It was shortened afterwards; the short version gives the same values as the
-  long one on the same input.
+  and figures as they are in the manuscript.
