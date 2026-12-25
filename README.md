@@ -1,7 +1,7 @@
 # Upgrading learned sparse retrievers during re-encoding
 
-This repository holds the code of the paper *Upgrading Learned Sparse Retrievers During Re-Encoding: Calibrating the
-Mixed Index and Switching the Query Encoder Late*. From the public data, it reproduces Tables 2 to 6, the data of
+This repository holds the code of the paper *Score Calibration and Query Encoder Switching for Upgrading Learned
+Sparse Retrievers During Re-Encoding*. From the public data, it reproduces Tables 2 to 6, the data of
 Figures 2 to 6 and most numbers of the text (Table 1 is the notation, Figure 1 a drawing).
 
 Some checks that only the text reports are not included: ZR; percentile rank, SAFE, sum normalization, TMC, QQ-oo and
